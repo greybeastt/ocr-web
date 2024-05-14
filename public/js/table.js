@@ -12,7 +12,7 @@ function tableocr() {
   const formData = new FormData();
   formData.append("image", file);
 
-  fetch("/upload", {
+  fetch("https://table-ocr.onrender.com/upload", {
     method: "POST",
     body: formData,
   })

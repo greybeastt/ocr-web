@@ -12,7 +12,7 @@ function uploadImage() {
   const formData = new FormData();
   formData.append("avatar", file);
 
-  fetch("http://127.10.10.10:3000/upload", {
+  fetch("/upload", {
     method: "POST",
     body: formData,
   })
@@ -35,7 +35,7 @@ function translateText() {
     return;
   }
 
-  fetch("http://127.10.10.10:3000/translate", {
+  fetch("/translate", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

@@ -12,7 +12,7 @@ function tableocr() {
   const formData = new FormData();
   formData.append("image", file);
 
-  fetch("http://127.10.10.10:8000/upload", {
+  fetch("/upload", {
     method: "POST",
     body: formData,
   })

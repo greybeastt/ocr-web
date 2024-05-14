@@ -7,7 +7,7 @@ async function signup() {
   const name = document.getElementById("signup.name.input").value;
 
   try {
-    const response = await fetch("http://localhost:3000/user/register", {
+    const response = await fetch("/user/register", {
       method: "POST",
       method: "POST",
       headers: {

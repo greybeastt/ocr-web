@@ -6,7 +6,7 @@ async function login() {
   const password = document.getElementById("login.password.input").value;
 
   try {
-    const response = await fetch("http://localhost:3000/signin", {
+    const response = await fetch("/signin", {
       method: "post",
       headers: {
         "Content-Type": "application/json",

@@ -2,11 +2,13 @@ FROM node:alpine
 
 WORKDIR /app
 
-ARG APP_ROOT=/opt/app-root/src
 ENV NO_UPDATE_NOTIFIER=true \
   PATH="/usr/lib/libreoffice/program:${PATH}" \
   PYTHONUNBUFFERED=1
-WORKDIR ${APP_ROOT}
+
+RUN apk add --upgrade tesseract-ocr
+RUN wget https://github.com/tesseract-ocr/tessdata/raw/main/eng.traineddata
+RUN mv -v eng.traineddata /usr/share/tessdata/
 
 # Install LibreOffice & Common Fonts
 RUN apk --no-cache add bash libreoffice util-linux \

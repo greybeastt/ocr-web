@@ -23,4 +23,3 @@ document.querySelector("form").addEventListener("submit", function (e) {
       window.URL.revokeObjectURL(url);
     });
 });
-

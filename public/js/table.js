@@ -1,3 +1,6 @@
+// const base_url = "https://table-ocr.onrender.com";
+const base_url = "http://127.10.10.10:8000";
+
 function tableocr() {
   const fileInput = document.getElementById("customFile");
 
@@ -12,7 +15,7 @@ function tableocr() {
   const formData = new FormData();
   formData.append("image", file);
 
-  fetch("https://table-ocr.onrender.com/upload", {
+  fetch(base_url + "/upload", {
     method: "POST",
     body: formData,
   })

@@ -30,7 +30,6 @@ const docx2pdf = [
 
     await fs.writeFile(outputPath, pdfBuf);
     await res.sendFile(outputPath);
-    // fs.unlink(outputPath);
 
     return;
   },

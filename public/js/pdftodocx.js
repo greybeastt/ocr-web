@@ -1,5 +1,5 @@
-// const base_url = "https://table-ocr.onrender.com";
-const base_url = "http://127.10.10.10:8000/convert";
+const base_url = "https://table-ocr.onrender.com";
+// const base_url = "http://127.10.10.10:8000/convert";
 
 document.querySelector("form").addEventListener("submit", function (e) {
   e.preventDefault();

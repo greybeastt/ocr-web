@@ -34,6 +34,7 @@ app.use("/convert", fileconvertRoute);
 
 app.use((err, req, res, next) => {
   logger.error(err);
+  res.status(res.statusCode || 500);
   res.send({ error: err.message });
 });
 

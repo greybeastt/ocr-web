@@ -7,8 +7,7 @@ const userSchema = new Schema({
     type: String,
     required: true,
     trim: true,
-    minlength: [8, "Name is too short"],
-    maxlength: [50, "Name is too long"],
+
   },
   email: {
     type: String,

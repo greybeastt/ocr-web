@@ -17,6 +17,10 @@ async function signup() {
     alert("check your password and verify password") ;
     return;
   }
+  if (password.length <8 ) {
+    alert("your password should be of 8 characters or more") ;
+    return;
+  }
 
   // Email format validation
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

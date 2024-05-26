@@ -145,7 +145,6 @@ a {
   color: #009879;
 }
 
-
 section.other-tools {
   padding-top: 10px;
   background-color: skyblue;
@@ -187,9 +186,7 @@ section.other-tools {
   flex: 1;
 }
 
-.img-fluid {
-  max-width: 100%;
-}
+
 @media (max-width: 768px) {
   .other_tool_grid {
     grid-template-columns: repeat(3, 1fr);
@@ -215,7 +212,7 @@ section.other-tools {
 }
 ::-webkit-scrollbar {
   width: 5px;
-  background: #EAEAEA;
+  background: #eaeaea;
 }
 ::-webkit-scrollbar-thumb {
   background: #a28cff;

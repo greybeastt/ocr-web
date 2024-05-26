@@ -44,7 +44,7 @@
   -webkit-animation: shine 3s ease infinite;
   animation: shine 3s ease infinite;
 }
-@media screen and (max-width: 1370px) {
+/* @media screen and (max-width: 1370px) {
   .premium-plns-btn {
     display: flex !important;
     border-radius: 5px;
@@ -52,8 +52,8 @@
   .get-prem-btn {
     display: none !important;
   }
-}
-/*! CSS Used from: https://www.prepostseo.com/web_assets/frontend/css/login-register-modal.css */
+} */
+
 ::placeholder {
   color: #ddd;
   opacity: 1;

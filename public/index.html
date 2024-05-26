@@ -82,53 +82,189 @@
     </ul>
     </ul>
   </nav>
-  <div class="container" style="padding-top: 50px;">
-    <div class="shadow-sm p-3 mb-5 bg-white rounded ">
-      <h3 style="text-align: center;">
-        Image to Text
-      </h3>
-      <h6 style="text-align: center;">Image to Text OCR helps you accurately extract text from images and low-resolution
-        photos in a single click!
-      </h6>
-      <div style="padding-bottom: 10px;">
-        <div class="text-center">
-          <div class="form-group" style="width: 100%">
-            <div class="">
-              <div class="row justify-content-evenly"
-                style="border: 2px dashed #34a370; border-radius: 5px; padding: 20px;margin: 10px;">
-                <div class="col-4">
-                  <img src="https://www.prepostseo.com/web_assets/frontend/img/browse-btn.svg" width="148" height="100"
-                    alt="uploader">
-                  <form action="/upload" method="POST" enctype="multipart/form-data" target="frame">
-                    <label class="form-label" for="customFile">Upload Imge</label>
-                    <input type="file" class="form-control" id="customFile" name="avatar" />
-                    <!-- <input type="file" name="avatar" /> -->
-                    <button class="btn btn-success" id="ocr-btn" style="margin: 10%;background-color: #39b27c ;"
-                      type="button">Extract
-                      Text</button>
 
-                    <button class="btn btn-success" id="translate-btn" style="margin:0%;background-color: #39b27c ;"
-                      type="button">Translate
-                      Text</button>
-                  </form>
+  <section style="background-color: #f6f8fc;">
+    <div class="container" style="padding-top: 50px;">
+      <div class="shadow-sm p-3 mb-5 bg-white rounded ">
+        <h3 style="text-align: center; font-weight: bold;">
+          Image to Text
+        </h3>
+        <h6 style="text-align: center;">An online image to text converter to extract text from images. Upload your
+          photo, to get text file instantly.
+        </h6>
+        <div style="padding-bottom: 10px;">
+          <div class="text-center">
+            <div class="form-group" style="width: 100%">
+              <div class="">
+                <div class="row justify-content-evenly"
+                  style="border: 2px dashed #34a370; border-radius: 5px; padding: 20px;margin: 10px;">
+                  <div class="col-4">
+                    <img src="https://www.prepostseo.com/web_assets/frontend/img/browse-btn.svg" width="148"
+                      height="100" alt="uploader">
+                    <form action="/upload" method="POST" enctype="multipart/form-data" target="frame">
+                      <label class="form-label" for="customFile">Upload Imge</label>
+                      <input type="file" class="form-control" id="customFile" name="avatar" />
+                      <!-- <input type="file" name="avatar" /> -->
+                      <button class="btn btn-success" id="ocr-btn" style="margin: 10%;background-color: #39b27c ;"
+                        type="button">Extract
+                        Text</button>
 
+                      <button class="btn btn-success" id="translate-btn" style="margin:0%;background-color: #39b27c ;"
+                        type="button">Translate
+                        Text</button>
+                    </form>
+
+                  </div>
                 </div>
-              </div>
-              <div id='textcontainer'>
-                <p id="extractedText"></p>
+                <div id='textcontainer'>
+                  <p id="extractedText"></p>
+                </div>
               </div>
             </div>
           </div>
         </div>
+        <p>*Your privacy is protected! No data is transmitted or stored. </p>
       </div>
     </div>
-  </div>
-  <div>
-    <h1>.</h1>
-    <h1></h1>
-  </div>
+  </section>
 
-  <!-- Footer -->
+  <section class="section other-tools" style="background-color: #ffffff;">
+    <div class="container">
+      <div class="row guide-row">
+        <div class="flex-2">
+          <p style="font-size: medium;"><br>Extracting text from an image is very easy using our tool.<br>Do not waste
+            your time converting JPGs or
+            PNGs to text manually. Our tool will not take more than a minute to convert an image to text.<br>Our picture
+            to text converter is a free online text extraction tool that converts images into text in no time with 100%
+            accuracy. It uses advanced AI technology to get the text from images with a single click.</p>
+        </div>
+        <div class="flex-1">
+          <img src="https://www.imagetotext.info/web_assets/frontend/img/guide-right.svg" alt="guide" class="img-fluid"
+            loading="lazy">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section " style="background-color: #f6f8fc;">
+    <div class="container" style="font-size: medium;">
+      <div>
+        <div class="text-center">
+          <img src="https://www.imagetotext.info/web_assets/frontend/img/ocr_document.webp" alt="ocr_document"
+            loading="lazy">
+        </div>
+        <p>Get text from Image, WhatsApp status, Instagram stories, Twitter feed, Pinterest, or even from the
+          screenshots (PDF, Word, etc.) of your class notes. If you are unable to recognize the handwritten text of your
+          friend, this tool will do it for you.</p>
+        <p>Most importantly, you can convert image to text online without having a thought about the format of the
+          picture i.e., .JPG, .JPEG, .JPE, .JIF, .PNG, .TIFF, etc.</p>
+        <h2>How does Image to text converter work?</h2>
+        <p>You don't have to do much to copy text from an image if you don't know how to convert a JPEG or PNG to text.
+          Simply follow these steps.</p>
+        <ul class="">
+          <li>Upload your image or drag &amp; drop it.</li>
+          <li>Or enter the URL if you have a link to the image.</li>
+          <li>Hit the <strong>Submit</strong> button.</li>
+          <li>Copy the text to the clipboard or save it as a document.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  </section>
+
+  <section class="section faq-section " style="background-color: #ffffff">
+    <div class="container">
+      <h2 class="faq-heading text-center font-bold">Frequently Asked Questions (FAQs)</h2>
+      <div>
+        <div class="faq-box">
+          <div class="faq-q">
+            <h3><strong>What is OCR web</strong></h3>
+          </div>
+          <div class="faq-a">
+            <p>Image to text is an online tool that allows users to convert images containing textual data into editable
+              text using advanced OCR (Optical Character Recognition) technology. It can copy text from all image
+              formats, including (JPG, JPEG, PNG), etc.</p>
+          </div>
+        </div>
+        <div class="faq-box">
+          <div class="faq-q">
+            <h3><strong>How can I extract text from an image for free?</strong></h3>
+          </div>
+          <div class="faq-a">
+            <p>To extract the text from an image,</p>
+            <ul>
+              <li>Go to <a href="./index.html" style="color: #34a370;">OCR web</a> (Free).</li>
+              <li>Upload or drag and drop your image.</li>
+              <li>Click the <strong>Submit</strong> button.</li>
+              <li>Copy the text or save the text file on your computer.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="faq-box">
+          <div class="faq-q">
+            <h3><strong>How do I convert scanned handwriting to text?</strong></h3>
+          </div>
+          <div class="faq-a">
+            <p>To convert your scanned handwriting to text, upload your images into our Image to text converter tool and
+              press the convert button. You can copy your notes in soft format or save as a document.</p>
+          </div>
+        </div>
+        <div class="faq-box">
+          <div class="faq-q">
+            <h3><strong>How to Copy Text from PDF Images?</strong></h3>
+          </div>
+          <div class="faq-a">
+            <p>You can copy text from PDF images by using our image OCR tool. Simply upload the PDF images from your
+              device and start the process. If you need to convert an entire PDF document, you can use our <a
+                href="https://www.imagetotext.info/pdf-to-text" target="_blank" rel="noopener">PDF to text
+                converter</a>.</p>
+          </div>
+        </div>
+        <div class="faq-box">
+          <div class="faq-q">
+            <h3><strong>How to scan text from image?</strong></h3>
+          </div>
+          <div class="faq-a">
+            <p>Our text extractor allows you to scan text from an image. Upload your image to the tool and click
+              "Submit." Upon the process completion, copy the text to your clipboard or download a TXT file.</p>
+          </div>
+        </div>
+        <div class="faq-box">
+          <div class="faq-q">
+            <h3><strong>What are the best ways for text extraction from images?</strong></h3>
+          </div>
+          <div class="faq-a">
+            <p><span data-preserver-spaces="true">The best way to extract text from images is by using online OCR
+                technology. Our text extractor tool uses this technology to get text from images in one click.</span>
+            </p>
+            <p><span data-preserver-spaces="true">Here are some other tools/methods you can use to extract text:</span>
+            </p>
+            <p><strong><span data-preserver-spaces="true"><a href="https://opensource.google/projects/tesseract"
+                    target="_blank" rel="noopener">Tesseract</a>:</span></strong><span
+                data-preserver-spaces="true">&nbsp;An open-source OCR engine developed by Google.</span></p>
+            <p><strong><span data-preserver-spaces="true"><a href="https://cloud.google.com/vision" target="_blank"
+                    rel="noopener">Google Cloud Vision API</a>:</span></strong><span
+                data-preserver-spaces="true">&nbsp;A cloud-based solution that provides OCR capabilities for image
+                analysis.</span></p>
+            <p><strong><span data-preserver-spaces="true"><a href="https://support.apple.com/en-us/HT212630"
+                    target="_blank" rel="noopener">Apple's Live Text (for iPhone)</a>:&nbsp;</span></strong><span
+                data-preserver-spaces="true">A feature available in the Camera and Photos apps of iOS 15 and
+                later.</span></p>
+            <p><strong><span data-preserver-spaces="true"><a href="https://aws.amazon.com/textract/" target="_blank"
+                    rel="noopener">Amazon Textract</a>:</span></strong><span data-preserver-spaces="true">&nbsp;An AWS
+                service that extracts text, forms, and tables from scanned documents.</span></p>
+            <p><strong><span data-preserver-spaces="true"><a
+                    href="https://azure.microsoft.com/en-us/products/ai-services/ai-vision" target="_blank"
+                    rel="noopener">Microsoft Azure AI Vision</a>:</span></strong><span
+                data-preserver-spaces="true">&nbsp;A cloud-based service offering advanced image processing
+                capabilities.</span></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <footer class="text-center text-lg-start bg-body-tertiary text-muted">
     <!-- Section: Social media -->
     <section class="d-flex justify-content-center justify-content-lg-between p-4 border-bottom">
@@ -253,7 +389,6 @@
     </div>
     <!-- Copyright -->
   </footer>
-  <!-- Footer -->
 
 
   <script src="https://code.jquery.com/jquery-3.3.1.slim.min.js"

@@ -1,0 +1,78 @@
+.shine_btn_div {
+  border-left: 1px solid #eee;
+  border-right: 1px solid #eee;
+  padding: 3px 10px;
+}
+.d-flex {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+}
+.premium-plns-btn {
+  width: fit-content !important;
+  margin: 0 auto;
+  background: linear-gradient(45deg, #3acd99, #00b698) !important;
+  color: #fff !important;
+}
+.get-prem-btn {
+  margin: unset !important;
+  padding: 5px !important;
+  border-radius: 3px;
+}
+.premium-plns-btn:hover {
+  background: linear-gradient(45deg, #3acd99, #00b698) !important;
+  color: #fff !important;
+}
+.shine-box {
+  position: relative;
+  overflow: hidden;
+  align-items: center;
+}
+.shine-box:before {
+  position: absolute;
+  top: 0;
+  left: -500px;
+  width: 120px;
+  height: 500px;
+  background: rgba(255, 255, 255, 0.6);
+}
+.shine-box-before-avtive::before {
+  content: "";
+  -webkit-transform: skew(-50deg);
+  -ms-transform: skew(-50deg);
+  transform: skew(-50deg);
+  -webkit-animation: shine 3s ease infinite;
+  animation: shine 3s ease infinite;
+}
+@media screen and (max-width: 1370px) {
+  .premium-plns-btn {
+    display: flex !important;
+    border-radius: 5px;
+  }
+  .get-prem-btn {
+    display: none !important;
+  }
+}
+/*! CSS Used from: https://www.prepostseo.com/web_assets/frontend/css/login-register-modal.css */
+::placeholder {
+  color: #ddd;
+  opacity: 1;
+  font-size: 12px;
+}
+/*! CSS Used keyframes */
+@-webkit-keyframes shine {
+  from {
+    left: -500px;
+  }
+  to {
+    left: 655px;
+  }
+}
+@keyframes shine {
+  from {
+    left: -500px;
+  }
+  to {
+    left: 655px;
+  }
+}

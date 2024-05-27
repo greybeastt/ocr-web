@@ -1,5 +1,6 @@
-const base_url = "https://table-ocr.onrender.com";
+// const base_url = "https://table-ocr.onrender.com";
 // const base_url = "http://127.10.10.10:8000";
+const base_url = "https://ahmedzein-tableocr.hf.space"
 
 function tableocr() {
   const fileInput = document.getElementById("customFile");

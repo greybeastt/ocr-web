@@ -100,3 +100,10 @@ body {
 .logregBtn a {
   color: white;
 }
+
+.formError {
+  color: red;
+  font-size: 0.8rem;
+  padding-top: 20px;
+  border-color: red;
+}

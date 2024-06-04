@@ -2,6 +2,11 @@ const signupBtn = document.getElementById("signup.btn");
 signupBtn.addEventListener("click", signup);
 
 async function signup() {
+  document.getElementById("emailE").innerHTML = "";
+  document.getElementById("nameE").innerHTML = "";
+  document.getElementById("passwordE").innerHTML = "";
+  document.getElementById("rePasswordE").innerHTML = "";
+
   const email = document.getElementById("signup.email.input").value;
   const password = document.getElementById("signup.password.input").value;
   const name = document.getElementById("signup.name.input").value;
@@ -9,24 +14,29 @@ async function signup() {
 
   // Basic validation
   if (!email || !password || !name) {
-    console.error("Name, email, and password are required.");
-    alert("Name, email, and password are required.");
-    return;
-  }
-  if (password !== verifyPassword) {
-    alert("check your password and verify password") ;
-    return;
-  }
-  if (password.length <8 ) {
-    alert("your password should be of 8 characters or more") ;
+    // console.error("Name, email, and password are required.");
+    document.getElementById("emailE").innerHTML = "email must be filled";
+    document.getElementById("nameE").innerHTML = "name must be filled";
+    document.getElementById("passwordE").innerHTML = "password must be filled";
+    document.getElementById("rePasswordE").innerHTML = "repeat password must be filled";
     return;
   }
 
-  // Email format validation
-  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailPattern.test(email)) {
-    console.error("Invalid email format.");
-    alert("Please enter a valid email address.");
+    // Email format validation
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailPattern.test(email)) {
+      console.error("Invalid email format.");
+      document.getElementById("emailE").innerHTML = "Please enter a valid email address.";
+  
+      return;
+    }
+
+  if (password !== verifyPassword) {
+    document.getElementById("rePasswordE").innerHTML = "password not equal verify password";
+    return;
+  }
+  if (password.length <8 ) {
+    document.getElementById("passwordE").innerHTML = "your password should be of 8 characters or more";
     return;
   }
 
@@ -42,8 +52,6 @@ async function signup() {
         name: name,
       }),
     });
-
-    console.log(response.status);
 
     if (!response.ok) {
       console.error("Error occurred during signup");

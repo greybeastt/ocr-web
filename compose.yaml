@@ -1,9 +1,7 @@
 name: custiva-mobile
 services:
   api:
-    build:
-      context: .
-      dockerfile: deploy/dockerfile
+    build: .
     restart: unless-stopped
     ports:
       - "127.0.0.1:18081:8080"

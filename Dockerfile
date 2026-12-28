@@ -8,7 +8,7 @@ RUN ./mvnw -B -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:25-jre
 WORKDIR /app
-RUN mkdir -p /data/sqlite /data/evidence && chown -R 10001:10001 /data && chmod 700 /data/*
+RUN mkdir -p /data/sqlite /data/evidence && chown -R 10001:10001 /app /data && chmod 700 /data/*
 COPY --from=build /build/target/*.jar app.jar
 USER 10001:10001
 EXPOSE 8080

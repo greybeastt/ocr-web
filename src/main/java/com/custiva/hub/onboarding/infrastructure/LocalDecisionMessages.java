@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
-@Profile("local")
+@Profile({ "local", "mobile-dev" })
 class LocalDecisionMessages {
 
 	@TransactionalEventListener

@@ -16,7 +16,7 @@ info:
     - Errors are `application/problem+json`. Clients branch on `code`, never on `detail`.
     - Operations marked `x-inferred: true` are needed by the flow but not drawn on a screen.
     - Operations marked `x-status: planned` are not implemented yet.
-    - Operations marked `x-profile: local` exist only in local development. Use email/password in place of Google. Only local challenges and resends use 1234. In mobile-dev delivery returns 503 (OTP_UNAVAILABLE) until a provider is configured. Code lookup stays local.
+    - Operations marked `x-profile: local` exist only in local development. Use email/password in place of Google. Local and mobile-dev challenges and resends use 1234 without SMS. Code lookup stays local.
 servers:
   - url: /v1
     description: The host serving this document
@@ -46,7 +46,7 @@ paths:
       summary: Sign in as the single local review Operator
       description: Requires a configured local password. The short-lived bearer token works only on Operator routes.
       security: []
-      x-profile: local
+      x-profiles: [local, mobile-dev]
       requestBody:
         required: true
         content:

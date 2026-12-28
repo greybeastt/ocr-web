@@ -14,7 +14,7 @@ interface OtpGenerator {
 }
 
 @Component
-@Profile("local")
+@Profile({ "local", "mobile-dev" })
 class FixedOtpGenerator implements OtpGenerator {
 
 	@Override
@@ -25,7 +25,7 @@ class FixedOtpGenerator implements OtpGenerator {
 }
 
 @Component
-@Profile("!local")
+@Profile("!local & !mobile-dev")
 class RandomOtpGenerator implements OtpGenerator {
 
 	private final SecureRandom random = new SecureRandom();

@@ -35,7 +35,7 @@ Review ownership comes from the submitted record. Any authorised Operator may op
 
 ## Operator access for A11 and A12
 
-Figma describes the seller outcomes. The local server provides one staff identity. Set `CUSTIVA_OPERATOR_PASSWORD` to a separate random value of at least 16 characters. Without it, login is disabled. POST `/auth/operator` with a JSON password and use the returned bearer token on Operator routes only. It expires in 15 minutes or on restart. Seller credentials cannot grant staff access. Leave production staff authentication disabled until an identity provider is agreed.
+Figma describes the seller outcomes. The local and `mobile-dev` servers provide one staff identity. Set `CUSTIVA_OPERATOR_PASSWORD` to a separate random value of at least 16 characters. Without it, login is disabled. POST `/auth/operator` with a JSON password and use the returned bearer token on Operator routes only. It expires in 15 minutes or on restart. Seller credentials cannot grant staff access. Leave production staff authentication disabled until an identity provider is agreed.
 
 Use GET `/operator/reviews?kind=application` for pending applications. Set `CUSTIVA_OPERATOR_PAPER_CHECKS=false` to remove the paper review grant. Pass nextCursor as cursor to continue. Open directly with GET `/operator/reviews/{id}`. Use the review ETag for decisions. GET `/operator/reviews/{id}/evidence/{item}` requires a pending review and a separate grant. Set `CUSTIVA_OPERATOR_EVIDENCE=false` to disable private images.
 
@@ -45,7 +45,7 @@ A08a shows CEO. The five additional job titles are provisional catalog entries p
 
 ## Local sign-in
 
-A01d–A04 support synthetic test accounts. In private `mobile-dev`, use email/password. OTP delivery returns 503 until a provider is configured. Google has no configured audience. Phone registration and consent require published documents.
+A01d–A04 support synthetic test accounts. In private `mobile-dev`, use email/password or a phone with code 1234. Test terms, privacy and agreement drafts are seeded there. Google has no configured audience.
 
 - `POST /auth/password/sign-up` and `POST /auth/password/sign-in`: email and password instead of Google. They return the same `Session`.
 - Local only, `GET /auth/otp/codes/{phone}`: the last code sent to a phone, for A04.

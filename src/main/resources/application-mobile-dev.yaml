@@ -1,6 +1,8 @@
 # Test-only defaults, visible to anyone with repository access. Use synthetic data only.
 # Set CUSTIVA_JWT_SECRET and CUSTIVA_OTP_SECRET to override them.
 custiva:
+  seed: db/mobile-dev/seed.sql
+  agreement-pdf: classpath:agreements/local-draft.pdf
   identity:
     jwt-secret: ${CUSTIVA_JWT_SECRET:mobile-dev-only-0ccfe75ac59f90e43e81261d8386932887466af8a16265b80cdd4c97379c2da1}
     otp-secret: ${CUSTIVA_OTP_SECRET:mobile-dev-only-65cf3aa0c56e35edc02e69dd63a6ef2f893b18b1a1d30ef4125d990c5215daee}

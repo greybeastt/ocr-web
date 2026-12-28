@@ -2,6 +2,7 @@ package com.custiva.hub;
 
 import java.nio.file.Path;
 
+import com.jayway.jsonpath.JsonPath;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,19 +45,21 @@ class MobileDevTest {
 	}
 
 	@Test
-	void baselineContainsOnlyReferenceData(@Autowired JdbcClient jdbc) {
+	void seedAddsOnlyTestDocuments(@Autowired JdbcClient jdbc) {
 		assertThat(jdbc.sql("select count(*) from flyway_schema_history where success and type='SQL'").query(Integer.class).single()).isOne();
 		assertThat(jdbc.sql("select code from catalog_option where option_group='JOB_TITLES' order by position")
 			.query(String.class).list()).containsExactly("ceo", "owner", "founder", "general_manager", "sales_manager", "instructor");
-		assertThat(jdbc.sql("select count(*) from account where phone is not null").query(Integer.class).single()).isZero();
-		assertThat(jdbc.sql("select count(*) from legal_document").query(Integer.class).single()).isZero();
+		assertThat(jdbc.sql("select count(*) from account where phone = '+201000000099'").query(Integer.class).single()).isZero();
+		assertThat(jdbc.sql("select version from legal_document").query(String.class).list())
+			.containsOnly("test-draft");
+		assertThat(jdbc.sql("select count(*) from agreement_template").query(Integer.class).single()).isOne();
 	}
 
 	@Autowired
 	MockMvcTester mvc;
 
 	@Test
-	void passwordSessionsAndUnavailableDelivery() throws Exception {
+	void passwordSessionsAndFixedCode() throws Exception {
 		String account = """
 				{"email":"tester@example.com","password":"synthetic-password"}
 				""";
@@ -66,12 +69,24 @@ class MobileDevTest {
 			.content(account)).hasStatusOk();
 		var challenge = mvc.post().uri("/v1/auth/otp/challenges").contentType(MediaType.APPLICATION_JSON)
 			.content("""
-					{"purpose":"sign_in","phone":"+201000000000"}
+					{"purpose":"sign_up","phone":"+201000000000","acceptedTermsVersion":"test-draft","acknowledgedPrivacyVersion":"test-draft"}
 					""").exchange();
-		assertThat(challenge).hasStatus(503).bodyText().contains("OTP_UNAVAILABLE");
+		assertThat(challenge).hasStatus(201);
+		String id = JsonPath.read(challenge.getResponse().getContentAsString(), "$.id");
+		assertThat(mvc.post().uri("/v1/auth/otp/challenges/" + id + "/verify").contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"code":"1234"}
+					""")).hasStatusOk().bodyJson().extractingPath("$.tokens.accessToken").isNotNull();
 		assertThat(mvc.get().uri("/v1/auth/otp/codes/+201000000000")).hasStatus(404);
-		assertThat(mvc.post().uri("/v1/auth/operator")).hasStatus(404);
 		assertThat(mvc.get().uri("/swagger-ui.html")).hasStatusOk();
+	}
+
+	@Test
+	void operatorNeedsAPassword() {
+		assertThat(mvc.post().uri("/v1/auth/operator").contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"password":"not-configured-here"}
+					""")).hasStatus(401);
 	}
 
 }

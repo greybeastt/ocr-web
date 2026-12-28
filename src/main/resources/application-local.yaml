@@ -1,4 +1,5 @@
 custiva:
+  seed: db/local/seed.sql
   agreement-pdf: classpath:agreements/local-draft.pdf
   identity:
     jwt-secret: local-only-jwt-secret-do-not-use-elsewhere

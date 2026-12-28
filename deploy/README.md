@@ -25,7 +25,7 @@ If you already have a backend `.env`, keep it and check the three entries agains
 
 Check `http://127.0.0.1:18081/actuator/health`. Use `/v1` for API calls and `/swagger-ui.html` for Swagger. Keep access private through an SSH tunnel or VPN.
 
-The image defaults to the `mobile-dev` profile. Set `SPRING_PROFILES_ACTIVE` to override it. This profile supports email and password. OTP delivery returns 503. The fixed code, draft agreements and Operator login are local only. See the [requirements for real sellers](../README.md#outside-local).
+The image defaults to the `mobile-dev` profile. Set `SPRING_PROFILES_ACTIVE` to override it. This profile supports email and password, and phone sign-in with the fixed code 1234. It seeds test terms, privacy and agreement drafts. Set `CUSTIVA_OPERATOR_PASSWORD` (16+ characters) to enable Operator login. See the [requirements for real sellers](../README.md#outside-local).
 
 ## Updates and backups
 

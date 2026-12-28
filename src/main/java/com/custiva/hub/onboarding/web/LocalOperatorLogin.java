@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@Profile("local")
+@Profile({ "local", "mobile-dev" })
 class LocalOperatorLogin {
 
 	// Stable across restarts so the same local Operator can replay its decisions.

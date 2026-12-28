@@ -1,0 +1,2006 @@
+openapi: 3.1.0
+info:
+  title: Custiva Seller Onboarding API
+  version: 0.4.0
+  description: |
+    Batch 01 covers seller onboarding through home status and optional support (A01a-A15).
+    See README.md for the screen-to-endpoint map and open questions.
+
+    A10 accepts ID images and confirmation. A11 and A12a-c show application outcomes. A12d through A14 cover agreement review, signing and activation.
+    Application review and paper signature review have independent outcomes.
+    Private evidence uses opaque references. Storage paths and encryption keys are never response fields.
+
+    Conventions
+    - JSON, camelCase. Timestamps are RFC 3339 UTC. Phones are E.164.
+    - Labels are English only for now; `Accept-Language` is reserved. Codes never change with language.
+    - Errors are `application/problem+json`. Clients branch on `code`, never on `detail`.
+    - Operations marked `x-inferred: true` are needed by the flow but not drawn on a screen.
+    - Operations marked `x-status: planned` are not implemented yet.
+    - Operations marked `x-profile: local` exist only in local development. Use email/password in place of Google. Only local challenges and resends use 1234. In mobile-dev delivery returns 503 (OTP_UNAVAILABLE) until a provider is configured. Code lookup stays local.
+servers:
+  - url: /v1
+    description: The host serving this document
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+    description: Seller sign-up, sign-in and session renewal.
+  - name: Legal
+    description: Versioned terms and privacy notices.
+  - name: Catalog
+    description: Choices for the registration forms.
+  - name: Locations
+    description: Country, address and map lookups.
+  - name: Onboarding
+    description: Seller drafts, ID images, submissions and application outcomes.
+  - name: Signing
+    description: Seller agreements and activation.
+  - name: Reviews
+    description: Local Operator review of submitted applications.
+
+paths:
+  /auth/operator:
+    post:
+      tags: [Auth]
+      operationId: localOperatorLogin
+      summary: Sign in as the single local review Operator
+      description: Requires a configured local password. The short-lived bearer token works only on Operator routes.
+      security: []
+      x-profile: local
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password, writeOnly: true }
+      responses:
+        '200':
+          description: Staff session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken, expiresAt]
+                properties:
+                  accessToken: { type: string }
+                  expiresAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /auth/otp/challenges:
+    post:
+      tags: [Auth]
+      operationId: createOtpChallenge
+      summary: Send a 4-digit code to a phone
+      description: |
+        Screens A02 (sign in) and A03 (sign up). The first code always goes by SMS.
+
+        The response is the same whether or not the phone has an account, so the
+        endpoint cannot be used to discover registered numbers.
+      x-screens: [A02, A03]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/SignInOtpRequest'
+                - $ref: '#/components/schemas/SignUpOtpRequest'
+              discriminator:
+                propertyName: purpose
+                mapping:
+                  sign_in: '#/components/schemas/SignInOtpRequest'
+                  sign_up: '#/components/schemas/SignUpOtpRequest'
+            examples:
+              signIn:
+                value: { purpose: sign_in, phone: '+201024458873' }
+              signUp:
+                value: { purpose: sign_up, phone: '+201024458873', acceptedTermsVersion: '2026-12-01', acknowledgedPrivacyVersion: '2026-12-01' }
+      responses:
+        '201':
+          description: Code sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OtpChallenge' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /auth/otp/challenges/{challengeId}/verify:
+    parameters:
+      - $ref: '#/components/parameters/ChallengeId'
+    post:
+      tags: [Auth]
+      operationId: verifyOtpChallenge
+      summary: Verify the code and open a session
+      description: |
+        Screens A04a, A04b, A04c. A sign-up for a phone that already has an account
+        signs that account in (`isNewAccount: false`). After success, route the user
+        with `onboarding.currentStep`.
+      x-screens: [A04a, A04b, A04c]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^\d{4}$', examples: ['1234'] }
+      responses:
+        '200':
+          description: Verified
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '404':
+          description: |
+            `OTP_CHALLENGE_NOT_FOUND`, or `ACCOUNT_NOT_FOUND` when the code was correct
+            for a sign-in but no account uses this phone (offer Create an account).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: '`OTP_ATTEMPTS_EXHAUSTED`. Request a new code by SMS or voice.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/OtpProblem' }
+              example:
+                title: No tries left
+                status: 409
+                code: OTP_ATTEMPTS_EXHAUSTED
+                attemptsRemaining: 0
+                voiceCallAvailable: true
+        '410':
+          description: '`OTP_EXPIRED`, 10 minutes after the code was sent (A04c).'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/OtpProblem' }
+              example:
+                title: This code expired after 10 minutes
+                status: 410
+                code: OTP_EXPIRED
+                attemptsRemaining: 0
+                voiceCallAvailable: true
+        '422':
+          description: '`OTP_INCORRECT` (A04b), or `VALIDATION_FAILED` for a malformed code, which does not use up a try.'
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/OtpProblem'
+                  - $ref: '#/components/schemas/ValidationProblem'
+              example:
+                title: That code is not right
+                status: 422
+                code: OTP_INCORRECT
+                attemptsRemaining: 1
+                voiceCallAvailable: false
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/otp/challenges/{challengeId}/resend:
+    parameters:
+      - $ref: '#/components/parameters/ChallengeId'
+    post:
+      tags: [Auth]
+      operationId: resendOtpChallenge
+      summary: Send a new code by SMS or voice call
+      description: |
+        "Resend", "Send a new code" and "Call me with the code". Works on active,
+        expired and exhausted challenges. The previous code stops working, and the
+        expiry and tries reset.
+      x-screens: [A04a, A04b, A04c]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel]
+              properties:
+                channel: { $ref: '#/components/schemas/OtpChannel' }
+      responses:
+        '200':
+          description: New code sent; same challenge id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OtpChallenge' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`VOICE_CALL_NOT_AVAILABLE`. Voice opens after the tries run out or the code expires.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /auth/otp/codes/{phone}:
+    get:
+      tags: [Auth]
+      operationId: getLatestOtpCode
+      summary: Read the last code sent to a phone (local only)
+      description: |
+        Replaces the SMS in local development. Returns the last code even if it was
+        used or has expired. Codes are kept in memory, so a restart clears them.
+      x-profile: local
+      security: []
+      parameters:
+        - name: phone
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/EgyptianMobile' }
+      responses:
+        '200':
+          description: The last code sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [phone, code]
+                properties:
+                  phone: { $ref: '#/components/schemas/EgyptianMobile' }
+                  code: { type: string, pattern: '^\d{4}$', examples: ['1234'] }
+        '404':
+          description: '`OTP_CODE_NOT_FOUND`. No code was sent since the app started.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /auth/password/sign-up:
+    post:
+      tags: [Auth]
+      operationId: signUpWithPassword
+      summary: Create an account with email and password (local and private mobile development)
+      description: |
+        Stands in for Google sign-up on A01d. The account has `seller.phone: null` and
+        `seller.acceptedTermsVersion: null`, so terms and privacy are confirmed with the personal
+        details. The email is not verified.
+      x-profiles: [local, mobile-dev]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 254, examples: ['seller@example.com'] }
+                password: { type: string, format: password, minLength: 8, description: At most 72 bytes in UTF-8 }
+      responses:
+        '201':
+          description: Account created and signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '409':
+          description: '`EMAIL_TAKEN`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /auth/password/sign-in:
+    post:
+      tags: [Auth]
+      operationId: signInWithPassword
+      summary: Sign in with email and password (local and private mobile development)
+      x-profiles: [local, mobile-dev]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, examples: ['seller@example.com'] }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401':
+          description: '`INVALID_CREDENTIALS`, the same for an unknown email and a wrong password.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /auth/google:
+    post:
+      tags: [Auth]
+      operationId: signInWithGoogle
+      summary: Sign in or sign up with Google
+      description: |
+        Screen A01d. A new account starts at A05; the design marks this path
+        "to be confirmed". Such accounts have `seller.phone: null` and
+        `seller.acceptedTermsVersion: null`.
+      x-screens: [A01d]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken]
+              properties:
+                idToken: { type: string, description: 'Google ID token, verified by the server' }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401':
+          description: '`GOOGLE_TOKEN_INVALID`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /auth/token/refresh:
+    post:
+      tags: [Auth]
+      operationId: refreshToken
+      summary: Exchange a refresh token for new tokens
+      description: Refresh tokens are single use.
+      x-inferred: true
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: New tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tokens' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /legal-documents/{type}:
+    get:
+      tags: [Legal]
+      operationId: getLegalDocument
+      summary: Current Seller Terms or Privacy Policy
+      description: Opened from A03 (screen A13) and the A08 footer.
+      x-screens: [A03, A08a, A08b]
+      security: []
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema: { type: string, enum: [seller_terms, privacy_policy] }
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Current version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegalDocument' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /catalog/seller-types:
+    get:
+      tags: [Catalog]
+      operationId: listSellerTypes
+      summary: Seller types available for an offering
+      x-screens: [A06]
+      security: []
+      parameters:
+        - name: offering
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Offering' }
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Seller types in display order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/SellerTypeOption' }
+              example:
+                data:
+                  - { code: individual_seller, label: An Individual Seller, description: 'You sell products as an individual, working from home or online', shopDetailsKind: market, minBranchCount: 0, requiredEvidence: [] }
+                  - { code: educator, label: Educator / Trainer, description: 'You teach independently as an individual, offering live sessions, workshops, or pre-recorded lessons', shopDetailsKind: education, minBranchCount: 0, requiredEvidence: [] }
+                  - { code: business_owner, label: Business Owner, description: 'You operate a registered business entity, commercial workshop, store, or company.', shopDetailsKind: market, minBranchCount: 0, requiredEvidence: [taxCardNumber, commercialRegisterNumber] }
+                  - { code: maker, label: MakeSell / Artisan / Manufacturer, description: You make products that help handmade makers create their own, shopDetailsKind: workshop, minBranchCount: 0, requiredEvidence: [] }
+                  - { code: institution, label: 'Institution, academy', description: 'You represent an established educational facility, training academy, school, learning center etc...', shopDetailsKind: education, minBranchCount: 0, requiredEvidence: [taxCardNumber, commercialRegisterNumber] }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /catalog/options:
+    get:
+      tags: [Catalog]
+      operationId: listCatalogOptions
+      summary: Options for one multi-select or dropdown
+      description: Codes are data, not a fixed enum, so options can be added without a new app release.
+      x-screens: [A07a, A07b-1, A07b-2, A07c-1, A07c-2, A08a]
+      security: []
+      parameters:
+        - name: group
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/CatalogGroup' }
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Options in display order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogOptionList' }
+              examples:
+                market_sectors:
+                  summary: A07a (24)
+                  value:
+                    data:
+                      - { code: baking_cake_supplies, label: Baking & cake supplies }
+                      - { code: food_ingredients, label: Food ingredients }
+                      - { code: kitchen_equipment, label: Kitchen equipment }
+                      - { code: sundries_haberdashery, label: Sundries & haberdashery }
+                      - { code: yarn_threads, label: Yarn & threads }
+                      - { code: knitting_crochet_supplies, label: Knitting & crochet supplies }
+                      - { code: fabrics_textiles, label: Fabrics & textiles }
+                      - { code: embroidery_supplies, label: Embroidery supplies }
+                      - { code: sewing_tools_machines, label: Sewing tools & machines }
+                      - { code: jewellery_making_supplies, label: Jewellery-making supplies }
+                      - { code: resin_epoxy_supplies, label: Resin & epoxy supplies }
+                      - { code: candle_soap_supplies, label: Candle & soap supplies }
+                      - { code: perfume_cosmetics_supplies, label: Perfume & cosmetics-making supplies }
+                      - { code: packaging_branding, label: Packaging & branding }
+                      - { code: art_painting_supplies, label: Art & painting supplies }
+                      - { code: glues_craft_tools, label: Glues & general craft tools }
+                      - { code: paper_scrapbooking_supplies, label: Paper & scrapbooking supplies }
+                      - { code: leather_supplies, label: Leather supplies }
+                      - { code: wood_woodworking_supplies, label: Wood & woodworking supplies }
+                      - { code: clay_pottery_supplies, label: Clay & pottery supplies }
+                      - { code: dried_flowers_floral_supplies, label: Dried flowers & floral supplies }
+                      - { code: glass_mosaic_supplies, label: Glass & mosaic supplies }
+                      - { code: printing_stamping_supplies, label: Printing & stamping supplies }
+                      - { code: kids_craft_supplies, label: "Kids' craft supplies" }
+                teaching_formats:
+                  summary: A07b-1 (19)
+                  value:
+                    data:
+                      - { code: workshops, label: Workshops }
+                      - { code: online_courses, label: Online courses }
+                      - { code: recorded_video_courses, label: Recorded video courses }
+                      - { code: private_lessons, label: Private lessons }
+                      - { code: group_classes, label: Group classes }
+                      - { code: kids_classes, label: "Kids' classes" }
+                      - { code: live_sessions, label: Live sessions }
+                      - { code: certified_diploma_programs, label: Certified diploma programs }
+                      - { code: beginner_starter_kits, label: Beginner starter kits with lessons }
+                      - { code: masterclasses, label: Masterclasses }
+                      - { code: mentorship_coaching, label: Mentorship & coaching }
+                      - { code: business_selling_skills, label: Business & selling skills for makers }
+                      - { code: product_photography_training, label: Product photography training }
+                      - { code: corporate_team_building, label: Corporate & team-building workshops }
+                      - { code: school_summer_camp_programs, label: School & summer camp programs }
+                      - { code: craft_parties_events, label: Craft parties & events }
+                      - { code: open_studio_sessions, label: Open studio sessions }
+                      - { code: patterns_tutorials, label: Patterns & tutorials }
+                      - { code: consultations, label: Consultations }
+                teaching_subjects:
+                  summary: A07b-2 (24)
+                  value:
+                    data:
+                      - { code: baking_cake_decorating, label: Baking & cake decorating }
+                      - { code: cooking, label: Cooking }
+                      - { code: crochet, label: Crochet }
+                      - { code: knitting, label: Knitting }
+                      - { code: embroidery, label: Embroidery }
+                      - { code: sewing_tailoring, label: Sewing & tailoring }
+                      - { code: macrame, label: Macramé }
+                      - { code: jewellery_making, label: Jewellery making }
+                      - { code: resin_art, label: Resin art }
+                      - { code: candle_making, label: Candle making }
+                      - { code: soap_making, label: Soap making }
+                      - { code: perfume_making, label: Perfume making }
+                      - { code: natural_cosmetics_making, label: Natural cosmetics making }
+                      - { code: drawing_painting, label: Drawing & painting }
+                      - { code: arabic_calligraphy, label: Arabic calligraphy }
+                      - { code: leather_crafting, label: Leather crafting }
+                      - { code: woodworking, label: Woodworking }
+                      - { code: pottery_ceramics, label: Pottery & ceramics }
+                      - { code: floral_arrangement, label: Floral arrangement & dried flowers }
+                      - { code: glass_painting_mosaic, label: Glass painting & mosaic }
+                      - { code: paper_crafts_scrapbooking, label: Paper crafts & scrapbooking }
+                      - { code: printing_stamping, label: Printing & stamping }
+                      - { code: gift_wrapping, label: Gift wrapping }
+                      - { code: kids_crafts, label: "Kids' crafts" }
+                workshop_services:
+                  summary: A07c-1 (15)
+                  value:
+                    data:
+                      - { code: production_for_makers, label: Production for makers }
+                      - { code: bulk_order_production, label: Bulk order production }
+                      - { code: equipment_rental, label: Equipment rental }
+                      - { code: sample_prototype_making, label: Sample & prototype making }
+                      - { code: laser_cutting_engraving, label: Laser cutting & engraving }
+                      - { code: cnc_cutting, label: CNC cutting }
+                      - { code: printing_on_products, label: Printing on products }
+                      - { code: machine_embroidery, label: Machine embroidery }
+                      - { code: sewing_finishing, label: Sewing & finishing }
+                      - { code: kiln_firing, label: Kiln firing }
+                      - { code: packaging_production, label: Packaging production }
+                      - { code: labels_branding_production, label: Labels & branding production }
+                      - { code: workspace_rental, label: Workspace rental }
+                      - { code: machine_training, label: Machine training }
+                      - { code: repair_maintenance, label: Repair & maintenance }
+                workshop_fields:
+                  summary: A07c-2 (13)
+                  value:
+                    data:
+                      - { code: sewing_tailoring, label: Sewing & tailoring }
+                      - { code: embroidery, label: Embroidery }
+                      - { code: leather_goods, label: Leather goods }
+                      - { code: carpentry_woodwork, label: Carpentry & woodwork }
+                      - { code: printing, label: Printing }
+                      - { code: packaging, label: Packaging }
+                      - { code: laser_cnc, label: Laser & CNC }
+                      - { code: metal_jewellery, label: Metal & jewellery }
+                      - { code: pottery_ceramics, label: Pottery & ceramics }
+                      - { code: glass, label: Glass }
+                      - { code: resin, label: Resin }
+                      - { code: candles_soap, label: Candles & soap }
+                      - { code: baking_food, label: Baking & food }
+                job_titles:
+                  summary: A08a example (additional demo titles are provisional)
+                  value:
+                    data:
+                      - { code: ceo, label: CEO }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /locations/countries:
+    get:
+      tags: [Locations]
+      operationId: listCountries
+      summary: Countries for the A08 dropdown
+      x-screens: [A08a, A08b]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Countries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, name]
+                      properties:
+                        code: { $ref: '#/components/schemas/CountryCode' }
+                        name: { type: string }
+              example:
+                data: [{ code: EG, name: Egypt }]
+
+  /locations/governorates:
+    get:
+      tags: [Locations]
+      operationId: listGovernorates
+      summary: Governorates of a country
+      x-screens: [A08a, A08b, A09c]
+      security: []
+      parameters:
+        - name: countryCode
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/CountryCode' }
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Governorates
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaceList' }
+              example:
+                data: [{ id: gov_cairo, name: Cairo }]
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /locations/cities:
+    get:
+      tags: [Locations]
+      operationId: listCities
+      summary: Cities and districts of a governorate
+      x-screens: [A09c]
+      security: []
+      parameters:
+        - name: governorateId
+          in: query
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Cities and districts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaceList' }
+              example:
+                data: [{ id: city_nasr_city, name: Nasr City }]
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /locations/search:
+    get:
+      tags: [Locations]
+      operationId: searchLocations
+      summary: Search for a district or location
+      description: Uses the configured geocoder. Manual address entry remains available.
+      x-screens: [A09b]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 100 }
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Up to 10 matches, best first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 10
+                    items: { $ref: '#/components/schemas/ResolvedLocation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /locations/reverse-geocode:
+    get:
+      tags: [Locations]
+      operationId: reverseGeocode
+      summary: Resolve a map pin to an address
+      description: Fills the address card and preselects the dropdowns on A09c. Uses the configured geocoder. Manual address entry remains available.
+      x-screens: [A09b, A09c]
+      x-inferred: true
+      parameters:
+        - name: latitude
+          in: query
+          required: true
+          schema: { type: number, minimum: -90, maximum: 90 }
+        - name: longitude
+          in: query
+          required: true
+          schema: { type: number, minimum: -180, maximum: 180 }
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Address at the pin
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResolvedLocation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /seller/onboarding:
+    get:
+      tags: [Onboarding]
+      operationId: getOnboarding
+      summary: Everything saved so far, and where to resume
+      description: Also supplies the branch slots on A09a and A09d.
+      x-screens: [A05, A06, A07a, A07b-1, A07b-2, A07c-1, A07c-2, A08a, A08b, A09a, A09d]
+      responses:
+        '200': { $ref: '#/components/responses/OnboardingState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /seller/onboarding/offering:
+    put:
+      tags: [Onboarding]
+      operationId: setOffering
+      summary: Set what the seller offers
+      description: If the saved seller type is not allowed for the new offering, the seller type and shop details are cleared.
+      x-screens: [A05]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [offering]
+              properties:
+                offering: { $ref: '#/components/schemas/Offering' }
+            example: { offering: market }
+      responses:
+        '200': { $ref: '#/components/responses/OnboardingState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /seller/onboarding/seller-type:
+    put:
+      tags: [Onboarding]
+      operationId: setSellerType
+      summary: Set the seller type
+      description: |
+        Will lock (`ONBOARDING_LOCKED`) once onboarding can complete, which needs stepper
+        step 4. Until then it stays editable. Moving to a type
+        with a different `shopDetailsKind` clears the saved shop details.
+        A type outside the offering returns 422 on `sellerType`.
+      x-screens: [A06]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sellerType]
+              properties:
+                sellerType: { $ref: '#/components/schemas/SellerType' }
+            example: { sellerType: individual_seller }
+      responses:
+        '200': { $ref: '#/components/responses/OnboardingState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /seller/onboarding/shop-details:
+    put:
+      tags: [Onboarding]
+      operationId: setShopDetails
+      summary: Save shop details (stepper step 1)
+      description: |
+        `kind` must match the seller type's `shopDetailsKind`. For the two-screen forms
+        (A07b, A07c) the app sends both screens together on the second Continue.
+      x-screens: [A07a, A07b-1, A07b-2, A07c-1, A07c-2]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShopDetails' }
+            examples:
+              market:
+                summary: Individual seller, business owner (A07a)
+                value: { kind: market, name: Sarah Supplies, sectors: [baking_cake_supplies] }
+              education:
+                summary: Educator, institution (A07b-1, A07b-2)
+                value: { kind: education, name: Sarah Academy, formats: [workshops], subjects: [baking_cake_decorating] }
+              workshop:
+                summary: Maker (A07c-1, A07c-2)
+                value: { kind: workshop, name: Sarah Workshop, services: [production_for_makers], fields: [sewing_tailoring] }
+      responses:
+        '200': { $ref: '#/components/responses/OnboardingState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /seller/onboarding/personal-details:
+    put:
+      tags: [Onboarding]
+      operationId: setPersonalDetails
+      summary: Save personal and commercial details (stepper step 2)
+      description: |
+        Zero branches skips A09. Business owners and institutions must provide both commercial numbers.
+        Supply current terms and privacy versions unless already recorded.
+        `branchCount` sets the number of slots on A09a. Lowering it below a filled slot
+        returns 409 `BRANCH_SLOTS_IN_USE`.
+      x-screens: [A08a, A08b]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PersonalDetailsInput' }
+            examples:
+              noDealership:
+                summary: Toggle off (A08a)
+                value:
+                  firstName: Sarah
+                  lastName: Ahmed
+                  countryCode: EG
+                  governorateId: gov_cairo
+                  jobTitle: ceo
+                  socialMediaUrl: null
+                  branchCount: 5
+                  taxCardNumber: '441802176'
+                  commercialRegisterNumber: 12458-9331
+                  authorisedBrands: []
+              authorisedDealer:
+                summary: Toggle on (A08b)
+                value:
+                  firstName: Sarah
+                  lastName: Ahmed
+                  countryCode: EG
+                  governorateId: gov_cairo
+                  jobTitle: ceo
+                  socialMediaUrl: https://instagram.com/example
+                  branchCount: 5
+                  taxCardNumber: '441802176'
+                  commercialRegisterNumber: 12458-9331
+                  authorisedBrands: [{ brandName: Samsung, certificateReference: 441-802-176 }]
+      responses:
+        '200': { $ref: '#/components/responses/OnboardingState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /seller/onboarding/branches/{slot}:
+    put:
+      tags: [Onboarding]
+      operationId: saveBranch
+      summary: Add or edit the branch in a slot (stepper step 3)
+      x-screens: [A09a, A09b, A09c, A09d]
+      parameters:
+        - name: slot
+          in: path
+          required: true
+          description: From 1 to `branchCount`. A slot beyond that returns 404.
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BranchInput' }
+            example:
+              name: Zamalek Branch
+              location: { latitude: 30.0609, longitude: 31.2197 }
+              governorateId: gov_cairo
+              cityId: city_zamalek
+              addressDetails: 12 Mahmoud Farid Street
+              landmark: null
+              phone: '+201000000000'
+      responses:
+        '200': { $ref: '#/components/responses/OnboardingState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /seller/onboarding/branches/confirm:
+    post:
+      tags: [Onboarding]
+      operationId: confirmBranches
+      summary: Confirm branches and move to stepper step 4
+      description: |
+        Needs at least one filled slot (A09a disables Confirm at zero; A09d enables it
+        at one of five). Otherwise 409 `NO_BRANCHES_ADDED`.
+      x-screens: [A09d]
+      responses:
+        '200': { $ref: '#/components/responses/OnboardingState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+
+  /seller/application:
+    patch:
+      tags: [Onboarding]
+      operationId: correctRegister
+      summary: Correct a flagged commercial register number
+      x-screens: [A12b]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterChange' }
+      responses:
+        '200': { $ref: '#/components/responses/ApplicationState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+    get:
+      tags: [Onboarding]
+      operationId: getApplication
+      summary: Resume the signed-in seller's application
+      x-screens: [A10a, A10b, A10c, A10d, A11, A12a, A12b, A12c]
+      responses:
+        '200': { $ref: '#/components/responses/ApplicationState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+
+  /seller/application/id-images/{side}:
+    get:
+      tags: [Onboarding]
+      operationId: getIdImage
+      summary: Preview one side of the seller's own draft or flagged ID
+      x-screens: [A10a, A10b, A10c, A10d, A12b]
+      parameters:
+        - $ref: '#/components/parameters/IdSide'
+      responses:
+        '200':
+          description: Private image. Do not cache.
+          content:
+            image/jpeg: {}
+            image/png: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      tags: [Onboarding]
+      operationId: replaceIdImage
+      summary: Save or retake one ID image in draft or when flagged
+      description: JPEG or PNG, default 5 MiB per image, up to 16 megapixels. Keep the other side.
+      x-screens: [A10a, A10b, A10c, A10d, A12b]
+      parameters:
+        - $ref: '#/components/parameters/IdSide'
+        - $ref: '#/components/parameters/OptionalIfMatch'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { $ref: '#/components/responses/ApplicationState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '413': { $ref: '#/components/responses/FileTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedFile' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /seller/application/submissions:
+    post:
+      tags: [Onboarding]
+      operationId: submitApplication
+      summary: Submit a draft or resend after addressing all flagged items
+      description: No body. Reuse the original key and version to replay a successful confirmation.
+      x-screens: [A10c, A11, A12b]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '201': { $ref: '#/components/responses/ApplicationState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+
+  /operator/reviews:
+    get:
+      tags: [Reviews]
+      operationId: listReviews
+      summary: List pending applications and signature checks in queue order
+      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
+      parameters:
+        - $ref: '#/components/parameters/ReviewKind'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Up to 25 entries in queue order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueuePage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /operator/reviews/{id}:
+    get:
+      tags: [Reviews]
+      operationId: getReview
+      summary: Read submitted details and prior decisions for a pending case
+      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
+      parameters:
+        - $ref: '#/components/parameters/ReviewId'
+      responses:
+        '200':
+          description: Private registration details without image data
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CaseDetails' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /operator/reviews/{id}/evidence/{item}:
+    get:
+      tags: [Reviews]
+      operationId: readEvidence
+      summary: Read a pending case’s ID side or paper copy with evidence permission
+      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
+      parameters:
+        - $ref: '#/components/parameters/ReviewId'
+        - $ref: '#/components/parameters/EvidenceItem'
+      responses:
+        '200':
+          description: Private evidence. Do not cache.
+          content:
+            application/pdf: {}
+            image/jpeg: {}
+            image/png: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /operator/reviews/{id}/decisions:
+    post:
+      tags: [Reviews]
+      operationId: decideApplication
+      summary: Decide a pending review once
+      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
+      description: Use the review ETag. For application fixes send each correction target once with an individual reason. For a paper check use signed or copy_rejected. Only the deciding Operator can replay the same key, version and body. A competing stale verdict returns 412.
+      parameters:
+        - $ref: '#/components/parameters/ReviewId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/RequestKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Verdict' }
+      responses:
+        '201':
+          description: Decision recorded
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecisionReceipt' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+
+  /seller/application/review-requests:
+    post:
+      tags: [Onboarding]
+      operationId: requestSecondReview
+      summary: Request one reconsideration before the 336-hour cutoff
+      x-screens: [A12c, A11]
+      description: Replay with the original key and application ETag. A second rejection never restarts the deadline.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/RequestKey'
+      responses:
+        '201': { $ref: '#/components/responses/ApplicationState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+
+  /seller/consents/{type}:
+    put:
+      tags: [Signing]
+      operationId: recordConsent
+      summary: Record current terms or privacy acknowledgement
+      x-screens: [A03, A08a, A13]
+      description: Use accept for seller_terms or acknowledge for privacy_policy. Repeating the same version preserves the first timestamp.
+      parameters:
+        - $ref: '#/components/parameters/ConsentType'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Consent' }
+      responses:
+        '200':
+          description: Recorded consent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Consent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /seller/contract:
+    get:
+      tags: [Signing]
+      operationId: getContract
+      summary: Review your agreement after application approval
+      x-screens: [A12a, A12d, A12e, A12f, A13]
+      description: Read-only. Renew any outdated consent before signing. Digital receipts use the signing time. Paper receipts use the acceptance time. Use the contract ETag for signing and paper confirmation.
+      responses:
+        '200':
+          description: Review your agreement after application approval
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /seller/contract/document:
+    get:
+      tags: [Signing]
+      operationId: downloadAgreement
+      summary: Download the blank seller agreement for printing
+      x-screens: [A12d, A12f, A12g]
+      responses:
+        '200':
+          description: Static PDF for approved sellers. Signing leaves this file unchanged. GET /seller/contract returns the receipt.
+          content:
+            application/pdf: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /seller/discount-selection:
+    get:
+      tags: [Onboarding]
+      operationId: getDiscountSelection
+      summary: Read the approved seller's optional discount preference
+      x-screens: [A12a]
+      responses:
+        '200': { $ref: '#/components/responses/DiscountSelection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+    put:
+      tags: [Onboarding]
+      operationId: selectDiscount
+      summary: Save the approved seller's discount independently of signing
+      x-screens: [A12a]
+      description: Repeat to replace the current choice. No contract version is required. Permanent and fixed require a percentage above zero through 100. Omit the percentage for combined.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Discount' }
+      responses:
+        '200': { $ref: '#/components/responses/DiscountSelection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /seller/contract/signatures:
+    post:
+      tags: [Signing]
+      operationId: signContract
+      summary: Sign the exact agreement and both annexes
+      x-screens: [A12d, A12e, A12f]
+      description: Requires current consent and explicit agreement. Replay the same key, original ETag and body to retrieve the receipt.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/RequestKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Signature' }
+      responses:
+        '201':
+          description: Sign the exact agreement and both annexes
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /seller/home:
+    get:
+      tags: [Signing]
+      operationId: sellerHome
+      summary: Read seller status and permitted actions without changing activation
+      x-screens: [A14a, A14b, A14c, A14d, A14e, A15]
+      responses:
+        '200':
+          description: Unavailable metrics are null. Activation alone grants no deal privileges.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Home' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /seller/contract/paper-copy:
+    put:
+      tags: [Signing]
+      operationId: attachContract
+      summary: Attach or replace a paper copy
+      x-screens: [A12g, A12h, A12j]
+      description: PDF, JPEG or PNG up to 10 MB. This does not start a review.
+      parameters:
+        - $ref: '#/components/parameters/OptionalIfMatch'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '413': { $ref: '#/components/responses/FileTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedFile' }
+        '200':
+          description: Attach or replace a paper copy
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+    delete:
+      tags: [Signing]
+      operationId: removeContract
+      summary: Remove an unsent copy
+      x-screens: [A12h]
+      parameters:
+        - $ref: '#/components/parameters/OptionalIfMatch'
+      responses:
+        '204':
+          description: Removed the draft attachment. Reload the contract before editing.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /seller/contract/signature-checks:
+    post:
+      tags: [Signing]
+      operationId: submitSignatureCheck
+      summary: Confirm and submit the attached copy for review
+      x-screens: [A12h, A12i, A12j]
+      description: Use the copy ID and agreement version returned on upload. While pending the file and signing method are fixed. Repeat the same key, ETag and body to replay the receipt.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/RequestKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckRequest' }
+      responses:
+        '201':
+          description: Confirm and submit the attached copy for review
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+
+  parameters:
+    ConsentType:
+      name: type
+      in: path
+      required: true
+      schema: { type: string, enum: [seller_terms, privacy_policy] }
+    RequestKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    ReviewId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ReviewKind:
+      name: kind
+      in: query
+      schema: { type: string, enum: [application, paper_signature] }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+    EvidenceItem:
+      name: item
+      in: path
+      required: true
+      schema: { type: string, enum: [front, back, paper_copy] }
+    IdSide:
+      name: side
+      in: path
+      required: true
+      schema: { type: string, enum: [front, back] }
+    OptionalIfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: Optional quoted ETag. A stale version returns 412. Without a version the latest permitted write wins.
+      schema: { type: string, examples: ['"4"'] }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Quoted ETag from the relevant application, review or contract.
+      schema: { type: string, examples: ['"4"'] }
+    ChallengeId:
+      name: challengeId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      schema: { type: string, default: en }
+
+  responses:
+    Forbidden:
+      description: Operator lacks the required grant or the case is closed to this Operator.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: Service unavailable. Retry later.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    MissingVersion:
+      description: Supply If-Match.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    StaleVersion:
+      description: Reload the application before editing.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    FileTooLarge:
+      description: File or image dimensions exceed the limit.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    UnsupportedFile:
+      description: Unsupported file or media type.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    DiscountSelection:
+      description: Available options and the current choice, initially null.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [discountOptions, discount]
+            properties:
+              discountOptions: { type: array, items: { type: string, enum: [permanent, fixed, combined] } }
+              discount:
+                oneOf:
+                  - $ref: '#/components/schemas/Discount'
+                  - type: 'null'
+          example: { discountOptions: [permanent, fixed, combined], discount: null }
+    ApplicationState:
+      description: Current application and its version
+      headers:
+        ETag:
+          schema: { type: string }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Application' }
+          example:
+            id: 38e93a34-76f2-41ff-ac49-64fcd9740349
+            version: 4
+            status: under_review
+            presentSides: [front, back]
+            submittedAt: '2026-12-18T10:00:00Z'
+            targetAt: null
+            nextAction: check_status
+    OnboardingState:
+      description: Full onboarding state after the operation
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Onboarding' }
+    Unauthorized:
+      description: '`UNAUTHORIZED`. Missing, invalid or expired token.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: '`NOT_FOUND`'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    StepConflict:
+      description: |
+        `STEP_NOT_AVAILABLE` (an earlier step is missing), `ONBOARDING_LOCKED`,
+        `BRANCH_SLOTS_IN_USE`, `NO_BRANCHES_ADDED`, or
+        `CONFLICT` (another request changed the data first; retry).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationFailed:
+      description: '`VALIDATION_FAILED`, with one entry per invalid field.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ValidationProblem' }
+    RateLimited:
+      description: '`RATE_LIMITED`'
+      headers:
+        Retry-After:
+          description: Seconds to wait
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    EgyptianMobile:
+      type: string
+      description: Egyptian mobile in E.164. The app strips spaces and any leading 0.
+      pattern: '^\+201[0125]\d{8}$'
+      examples: ['+201024458873']
+    CountryCode:
+      type: string
+      description: ISO 3166-1 alpha-2
+      pattern: '^[A-Z]{2}$'
+    OtpChannel:
+      type: string
+      enum: [sms, voice]
+    Offering:
+      type: string
+      enum: [market, educational_services, both]
+    SellerType:
+      type: string
+      enum: [individual_seller, educator, business_owner, maker, institution]
+    ShopDetailsKind:
+      type: string
+      enum: [market, education, workshop]
+    CatalogGroup:
+      type: string
+      enum: [market_sectors, teaching_formats, teaching_subjects, workshop_services, workshop_fields, job_titles]
+    OnboardingStep:
+      type: string
+      description: '`documents` opens A10. `completed` means submitted, without granting activation.'
+      enum: [offering, seller_type, shop_details, personal_details, branches, documents, completed]
+
+    SignInOtpRequest:
+      type: object
+      required: [purpose, phone]
+      properties:
+        purpose: { type: string, const: sign_in }
+        phone: { $ref: '#/components/schemas/EgyptianMobile' }
+    SignUpOtpRequest:
+      type: object
+      required: [purpose, phone, acceptedTermsVersion, acknowledgedPrivacyVersion]
+      properties:
+        purpose: { type: string, const: sign_up }
+        phone: { $ref: '#/components/schemas/EgyptianMobile' }
+        acknowledgedPrivacyVersion: { type: string, description: Current privacy_policy version acknowledged by the seller }
+        acceptedTermsVersion:
+          type: string
+          description: '`version` of the seller_terms document the user ticked. Must be current.'
+
+    OtpChallenge:
+      type: object
+      required: [id, phone, channel, codeLength, expiresAt, resendAvailableAt, attemptsRemaining, voiceCallAvailable]
+      properties:
+        id: { type: string, format: uuid }
+        phone: { $ref: '#/components/schemas/EgyptianMobile' }
+        channel: { $ref: '#/components/schemas/OtpChannel' }
+        codeLength: { type: integer, const: 4 }
+        expiresAt: { type: string, format: date-time, description: 10 minutes after sending }
+        resendAvailableAt: { type: string, format: date-time }
+        attemptsRemaining: { type: integer, minimum: 0, maximum: 2 }
+        voiceCallAvailable: { type: boolean }
+
+    Tokens:
+      type: object
+      required: [accessToken, refreshToken, expiresAt]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresAt: { type: string, format: date-time, description: Access token expiry }
+    Session:
+      type: object
+      required: [tokens, isNewAccount, seller, onboarding]
+      properties:
+        tokens: { $ref: '#/components/schemas/Tokens' }
+        isNewAccount: { type: boolean }
+        seller: { $ref: '#/components/schemas/Seller' }
+        onboarding: { $ref: '#/components/schemas/Onboarding' }
+    Seller:
+      type: object
+      required: [id, phone, email, acceptedTermsVersion]
+      properties:
+        id: { type: string, format: uuid }
+        phone:
+          description: Null for Google and password accounts
+          oneOf:
+            - $ref: '#/components/schemas/EgyptianMobile'
+            - type: 'null'
+        email: { type: [string, 'null'], format: email }
+        acceptedTermsVersion: { type: [string, 'null'] }
+
+    LegalDocument:
+      type: object
+      required: [type, version, title, contentMarkdown, publishedAt]
+      properties:
+        type: { type: string, enum: [seller_terms, privacy_policy] }
+        version: { type: string, examples: ['2026-12-01'] }
+        title: { type: string }
+        contentMarkdown: { type: string }
+        publishedAt: { type: string, format: date-time }
+
+    SellerTypeOption:
+      type: object
+      required: [code, label, description, shopDetailsKind, minBranchCount, requiredEvidence]
+      properties:
+        code: { $ref: '#/components/schemas/SellerType' }
+        label: { type: string }
+        description: { type: string }
+        minBranchCount: { type: integer, minimum: 0 }
+        requiredEvidence:
+          type: array
+          items: { type: string, enum: [taxCardNumber, commercialRegisterNumber] }
+        shopDetailsKind:
+          description: Which shop details form opens next
+          $ref: '#/components/schemas/ShopDetailsKind'
+    CatalogOptionList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [code, label]
+            properties:
+              code: { type: string }
+              label: { type: string }
+    CodeSelection:
+      type: array
+      description: Codes from the matching catalog group
+      minItems: 1
+      uniqueItems: true
+      items: { type: string }
+
+    PlaceList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+    Coordinates:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+    ResolvedLocation:
+      type: object
+      required: [location, title, formattedAddress, governorateId, cityId]
+      properties:
+        location: { $ref: '#/components/schemas/Coordinates' }
+        title: { type: string, examples: [Cairo] }
+        formattedAddress: { type: string, examples: ['6th of October, Giza, Building 4A'] }
+        governorateId: { type: [string, 'null'], description: Null when it matches no known governorate }
+        cityId: { type: [string, 'null'], description: Null when it matches no known city }
+
+    ShopDetails:
+      oneOf:
+        - $ref: '#/components/schemas/MarketShopDetails'
+        - $ref: '#/components/schemas/EducationShopDetails'
+        - $ref: '#/components/schemas/WorkshopShopDetails'
+      discriminator:
+        propertyName: kind
+        mapping:
+          market: '#/components/schemas/MarketShopDetails'
+          education: '#/components/schemas/EducationShopDetails'
+          workshop: '#/components/schemas/WorkshopShopDetails'
+    ShopName:
+      type: string
+      minLength: 1
+      maxLength: 100
+    MarketShopDetails:
+      type: object
+      required: [kind, name, sectors]
+      properties:
+        kind: { type: string, const: market }
+        name: { $ref: '#/components/schemas/ShopName' }
+        sectors: { $ref: '#/components/schemas/CodeSelection' }
+    EducationShopDetails:
+      type: object
+      required: [kind, name, formats, subjects]
+      properties:
+        kind: { type: string, const: education }
+        name: { $ref: '#/components/schemas/ShopName' }
+        formats: { $ref: '#/components/schemas/CodeSelection' }
+        subjects: { $ref: '#/components/schemas/CodeSelection' }
+    WorkshopShopDetails:
+      type: object
+      required: [kind, name, services, fields]
+      properties:
+        kind: { type: string, const: workshop }
+        name: { $ref: '#/components/schemas/ShopName' }
+        services: { $ref: '#/components/schemas/CodeSelection' }
+        fields: { $ref: '#/components/schemas/CodeSelection' }
+
+    PersonalDetails:
+      type: object
+      required: [firstName, lastName, countryCode, governorateId, jobTitle, branchCount, authorisedBrands]
+      properties:
+        firstName: { type: string, minLength: 1, maxLength: 50 }
+        lastName: { type: string, minLength: 1, maxLength: 50 }
+        countryCode: { $ref: '#/components/schemas/CountryCode' }
+        governorateId: { type: string }
+        jobTitle: { type: string, description: Code from the job_titles catalog group }
+        socialMediaUrl: { type: [string, 'null'], format: uri }
+        branchCount: { type: integer, minimum: 0 }
+        taxCardNumber: { type: [string, 'null'], pattern: '^\d{9}$', description: Digits only; the app adds the separators }
+        commercialRegisterNumber: { type: [string, 'null'], minLength: 1, maxLength: 30 }
+        authorisedBrands:
+          type: array
+          description: Empty means the authorised dealership toggle is off.
+          items:
+            type: object
+            required: [brandName, certificateReference]
+            properties:
+              brandName: { type: string, minLength: 1, maxLength: 100 }
+              certificateReference: { type: string, minLength: 1, maxLength: 50 }
+    PersonalDetailsInput:
+      allOf:
+        - $ref: '#/components/schemas/PersonalDetails'
+        - type: object
+          properties:
+            acknowledgedPrivacyVersion: { type: string, description: Required if missing or outdated }
+            acceptedTermsVersion:
+              type: string
+              description: |
+                Required if missing or outdated.
+                Covers the "By creating an account you agree..." footer.
+
+    BranchInput:
+      type: object
+      required: [location, governorateId, cityId, addressDetails]
+      properties:
+        name:
+          type: [string, 'null']
+          maxLength: 100
+          description: Private to the seller; never shown to buyers. The app shows "Branch {slot}" when null.
+        location: { $ref: '#/components/schemas/Coordinates' }
+        governorateId: { type: string }
+        cityId: { type: string, description: Must belong to governorateId }
+        addressDetails: { type: string, minLength: 1, maxLength: 250 }
+        landmark: { type: [string, 'null'], maxLength: 150 }
+        phone:
+          type: [string, 'null']
+          description: E.164; mobile or landline
+          pattern: '^\+[1-9]\d{6,14}$'
+    BranchSlot:
+      type: object
+      required: [slot, branch]
+      properties:
+        slot: { type: integer, minimum: 1 }
+        branch:
+          description: Null while the slot is empty
+          oneOf:
+            - $ref: '#/components/schemas/BranchInput'
+            - type: 'null'
+
+    Onboarding:
+      type: object
+      required: [currentStep, nextAction, offering, sellerType, shopDetails, personalDetails, branches]
+      properties:
+        nextAction:
+          type: string
+          enum: [offering, seller_type, shop_details, personal_details, branches, documents, check_status, correct_application, resubmit, view_rejection, review_agreement, renew_consent, home, send_copy, check_signature, replace_copy]
+        currentStep:
+          description: First unfinished step
+          $ref: '#/components/schemas/OnboardingStep'
+        offering:
+          oneOf:
+            - $ref: '#/components/schemas/Offering'
+            - type: 'null'
+        sellerType:
+          oneOf:
+            - $ref: '#/components/schemas/SellerType'
+            - type: 'null'
+        shopDetails:
+          oneOf:
+            - $ref: '#/components/schemas/ShopDetails'
+            - type: 'null'
+        personalDetails:
+          oneOf:
+            - $ref: '#/components/schemas/PersonalDetails'
+            - type: 'null'
+        branches:
+          type: array
+          description: One entry per slot, ordered. Empty until personal details are saved.
+          items: { $ref: '#/components/schemas/BranchSlot' }
+
+    QueuePage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/QueueItem' }
+        nextCursor: { type: [string, 'null'] }
+    QueueItem:
+      type: object
+      required: [id, kind, version, queuedAt, targetAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [application, paper_signature] }
+        version: { type: integer }
+        queuedAt: { type: string, format: date-time }
+        targetAt: { type: [string, 'null'], format: date-time }
+    CaseDetails:
+      type: object
+      required: [review, registration, history]
+      properties:
+        copy: { $ref: '#/components/schemas/PaperCopy' }
+        review: { $ref: '#/components/schemas/QueueItem' }
+        registration: { $ref: '#/components/schemas/Onboarding' }
+        history:
+          type: array
+          items:
+            type: object
+            required: [attempt, outcome, reason, decidedAt]
+            properties:
+              attempt: { type: string, format: uuid }
+              outcome: { type: string }
+              reason: { type: string }
+              decidedAt: { type: string, format: date-time }
+    RegisterChange:
+      type: object
+      additionalProperties: false
+      required: [commercialRegisterNumber]
+      properties:
+        commercialRegisterNumber: { type: string, minLength: 1, maxLength: 30 }
+    Fix:
+      type: object
+      required: [target, reason]
+      properties:
+        target: { type: string, enum: [front, back, commercialRegisterNumber] }
+        reason: { type: string, minLength: 1 }
+    Verdict:
+      type: object
+      required: [outcome, reason]
+      properties:
+        outcome: { type: string, enum: [approved, fixes_needed, rejected, signed, copy_rejected] }
+        affectedPage: { type: [integer, 'null'], minimum: 1, description: Optional page on a returned paper copy }
+        reason: { type: string, minLength: 1 }
+        corrections:
+          type: array
+          description: At least one item for fixes_needed. Omit for other outcomes.
+          maxItems: 3
+          items: { $ref: '#/components/schemas/Fix' }
+      example:
+        outcome: fixes_needed
+        reason: Replace unclear image
+        corrections: [{ target: back, reason: Show all four corners }]
+    DecisionReceipt:
+      type: object
+      required: [attempt, outcome, reason, decidedAt]
+      properties:
+        attempt: { type: string, format: uuid }
+        outcome: { type: string }
+        reason: { type: string }
+        decidedAt: { type: string, format: date-time }
+    Application:
+      type: object
+      required: [id, version, status, presentSides, submittedAt, targetAt, nextAction]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        status: { type: string, enum: [draft, under_review, approved, rejected, fixes_needed] }
+        presentSides:
+          type: array
+          uniqueItems: true
+          items: { type: string, enum: [front, back] }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        targetAt: { type: [string, 'null'], format: date-time }
+        nextAction: { type: string, enum: [upload_front, upload_back, confirm, check_status, correct_application, resubmit, view_rejection, review_agreement, renew_consent, home, send_copy, check_signature, replace_copy] }
+        corrections:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Fix'
+              - type: object
+                properties:
+                  addressed: { type: boolean }
+        reason: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time, description: Time of the current application verdict. }
+        rejectionReason: { type: [string, 'null'] }
+        reviewRequestUntil: { type: [string, 'null'], format: date-time }
+        canRequestReview: { type: boolean }
+        eligibleCategories:
+          type: array
+          items: { type: string }
+    Consent:
+      type: object
+      required: [version, action]
+      properties:
+        version: { type: string }
+        action: { type: string, enum: [accept, acknowledge] }
+      example: { version: local-draft, action: accept }
+    Discount:
+      type: object
+      required: [optionCode]
+      properties:
+        optionCode: { type: string, enum: [permanent, fixed, combined] }
+        percentage: { type: [number, 'null'], exclusiveMinimum: 0, maximum: 100 }
+      example: { optionCode: permanent, percentage: 10 }
+    Signature:
+      type: object
+      required: [agreementVersion, refundVersion, offersVersion, fullName, agreed]
+      properties:
+        agreementVersion: { type: string }
+        refundVersion: { type: string }
+        offersVersion: { type: string }
+        fullName: { type: string, minLength: 1, maxLength: 150 }
+        agreed: { type: boolean, const: true }
+      example: { agreementVersion: local-draft-0, refundVersion: local-draft, offersVersion: local-draft, fullName: Test Seller, agreed: true }
+    Support:
+      type: [object, 'null']
+      properties:
+        whatsapp: { type: string }
+        reference: { type: string }
+    Contract:
+      type: object
+      required: [version, status, agreementVersion, agreement, refundVersion, refundAnnex, offersVersion, offersAnnex, consentCurrent, active, nextAction]
+      properties:
+        version: { type: integer }
+        status: { type: string, enum: [ready, copy_attached, pending_check, copy_rejected, signed] }
+        copy: { $ref: '#/components/schemas/PaperCopy' }
+        instructions: { type: string }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        targetAt: { type: [string, 'null'], format: date-time }
+        checkedAt: { type: [string, 'null'], format: date-time }
+        returnReason: { type: [string, 'null'] }
+        affectedPage: { type: [integer, 'null'] }
+        agreementVersion: { type: string }
+        agreement: { type: string }
+        refundVersion: { type: string }
+        refundAnnex: { type: string }
+        offersVersion: { type: string }
+        offersAnnex: { type: string }
+        consentCurrent: { type: boolean }
+        active: { type: boolean }
+        nextAction: { type: string }
+        support: { $ref: '#/components/schemas/Support' }
+        receipt:
+          type: [object, 'null']
+          properties:
+            reference: { type: string, format: uuid }
+            signer: { type: string }
+            signedAt: { type: string, format: date-time }
+            method: { type: string, enum: [digital, paper] }
+            agreementVersion: { type: string }
+    Home:
+      type: object
+      required: [applicationStatus, contractStatus, active, nextAction, allowedActions, deals, metrics]
+      properties:
+        applicationStatus: { type: string }
+        contractStatus: { type: [string, 'null'] }
+        active: { type: boolean }
+        nextAction: { type: string }
+        allowedActions: { type: array, items: { type: string } }
+        deals: { type: array, maxItems: 0, items: {} }
+        metrics:
+          type: object
+          properties:
+            redeemedToday: { type: [integer, 'null'] }
+            soldThisWeek: { type: [integer, 'null'] }
+            dueEgp: { type: [number, 'null'] }
+        support: { $ref: '#/components/schemas/Support' }
+    CheckRequest:
+      type: object
+      required: [agreementVersion, copyId, signedConfirmed]
+      properties:
+        agreementVersion: { type: string }
+        copyId: { type: string, format: uuid }
+        signedConfirmed: { type: boolean, const: true }
+      example: { agreementVersion: local-draft-0, copyId: 50ed9972-08ef-4938-b30d-706cf4152c14, signedConfirmed: true }
+    PaperCopy:
+      type: [object, 'null']
+      properties:
+        copyId: { type: string, format: uuid }
+        filename: { type: string }
+        mediaType: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        size: { type: integer }
+        pages: { type: integer, minimum: 1 }
+        uploadedAt: { type: string, format: date-time }
+        uploader: { type: string }
+    Problem:
+      type: object
+      description: RFC 9457 problem details plus a stable `code`
+      required: [title, status, code]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string, examples: [STEP_NOT_AVAILABLE] }
+    OtpProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [attemptsRemaining, voiceCallAvailable]
+          properties:
+            attemptsRemaining: { type: integer, minimum: 0 }
+            voiceCallAvailable: { type: boolean }
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [field, code, message]
+                properties:
+                  field: { type: string, examples: ['authorisedBrands[0].brandName'] }
+                  code: { type: string, examples: [REQUIRED] }
+                  message: { type: string }

@@ -1,0 +1,45 @@
+spring:
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+      file-size-threshold: 11MB
+  application:
+    name: market-and-educational-hub
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate.type.preferred_uuid_jdbc_type: CHAR
+      hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
+  datasource:
+    url: jdbc:sqlite:${CUSTIVA_DB_PATH:custiva.sqlite}
+    hikari:
+      # One transaction at a time, including read-modify-write operations.
+      maximum-pool-size: 1
+      data-source-properties:
+        foreign_keys: true
+        busy_timeout: 5000
+        journal_mode: WAL
+  jackson:
+    mapper:
+      accept-case-insensitive-enums: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+custiva:
+  identity:
+    # HS256 key for access tokens and HMAC key for stored OTP codes. At least 32 characters each.
+    jwt-secret: ${CUSTIVA_JWT_SECRET}
+    otp-secret: ${CUSTIVA_OTP_SECRET}
+    # OAuth client ids allowed as Google ID token audience. Empty disables Google sign-in.
+    google-client-ids: ${CUSTIVA_GOOGLE_CLIENT_IDS:}
+    access-token-ttl: 15m
+    refresh-token-ttl: 30d
+    otp-resend-cooldown: 60s
+    otp-max-sends-per-hour: 5

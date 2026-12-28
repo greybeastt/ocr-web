@@ -1,0 +1,7 @@
+package com.custiva.hub.catalog;
+
+public enum CatalogGroup {
+
+	MARKET_SECTORS, TEACHING_FORMATS, TEACHING_SUBJECTS, WORKSHOP_SERVICES, WORKSHOP_FIELDS, JOB_TITLES
+
+}

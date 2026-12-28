@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Custiva · Onboarding client</title>
+<link rel="stylesheet" href="client.css">
+<script defer src="client.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<strong>C<span>ustiva</span></strong><small>LOCAL DEMO</small>
+<a href="/swagger-ui.html" target="_blank" rel="noopener">API reference ↗</a>
+</div></header>
+<main class="wrap">
+<div class="bar title"><h1>Seller onboarding</h1>
+<nav><button id="seller">Seller</button><button id="operator">Operator</button></nav></div>
+<div class="layout">
+<aside><ol id="steps"></ol><p>Use test accounts and synthetic documents only.</p></aside>
+<div>
+<section>
+<div class="bar"><small id="stage"></small><button id="refresh" class="link">↻ Refresh</button></div>
+<h2 id="heading">Connecting…</h2>
+<div id="view"></div>
+<p role="alert" id="error"></p>
+</section>
+<details class="log"><summary>API requests <span id="last"></span></summary><div id="history"></div></details>
+</div></div>
+<footer class="bar"><span id="identity"></span><button class="link" id="logout">Sign out</button></footer>
+</main></body></html>
